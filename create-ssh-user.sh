@@ -151,11 +151,11 @@ fi
 if $COPY_PASSPHRASE && ! $GENERATE_PASSPHRASE; then
     die "--copy só vale junto com --generate-passphrase."
 fi
-[[ "$KEY_PASSPHRASE" == *$'\n'* ]] && die "--passphrase não aceita quebra de linha."
+[[ "$KEY_PASSPHRASE" == *[[:cntrl:]]* ]] && die "--passphrase não aceita caracteres de controle."
 
 [[ "$(id -u)" -eq 0 ]] || die "este script precisa rodar como root (ou com sudo)."
 
-REQUIRED=(useradd userdel ssh-keygen install getent mktemp stat awk)
+REQUIRED=(useradd userdel ssh-keygen install getent mktemp stat awk wc tr env)
 $SUDO_ENABLED && REQUIRED+=(sudo visudo)
 $GENERATE_PASSPHRASE && REQUIRED+=(od tr base64)
 [[ -n "$KEY_PASSPHRASE" ]] || $GENERATE_PASSPHRASE && REQUIRED+=(setsid)
@@ -233,7 +233,7 @@ else
     # Pela entrada padrão, para a passphrase não aparecer no "ps". O setsid
     # tira o terminal, senão o ssh-keygen perguntaria nele.
     printf '%s\n%s\n' "$KEY_PASSPHRASE" "$KEY_PASSPHRASE" |
-        SSH_ASKPASS_REQUIRE=never setsid -w "${KEYGEN[@]}" >/dev/null 2>"$TMP_DIR/keygen.err" ||
+        env -u DISPLAY -u SSH_ASKPASS SSH_ASKPASS_REQUIRE=never setsid -w "${KEYGEN[@]}" >/dev/null 2>"$TMP_DIR/keygen.err" ||
         die "ssh-keygen falhou: $(cat "$TMP_DIR/keygen.err")"
     if ssh-keygen -y -P "" -f "$TMP_DIR/key" >/dev/null 2>&1; then
         die "a chave saiu sem passphrase; abortando."
@@ -250,7 +250,7 @@ USER_CREATED=true
 useradd -m -d "$USER_HOME" -s /bin/bash "$USERNAME" || {
     rc=$?
     # Nestes códigos o useradd não criou nada: não há o que desfazer.
-    case $rc in 1|4|6|9|10) USER_CREATED=false ;; esac
+    case $rc in 4|6|9) USER_CREATED=false ;; esac
     exit "$rc"
 }
 GROUP="$(id -gn "$USERNAME")"
@@ -266,6 +266,10 @@ fi
 echo "[3/5] Autorizar a chave pública..."
 install -d -m 700 -o "$USERNAME" -g "$GROUP" "$SSH_DIR"
 # Preserva chaves que o /etc/skel tenha colocado (ex.: a do administrador).
+SKEL_KEYS=0
+if [[ -f "$SSH_DIR/authorized_keys" ]]; then
+    SKEL_KEYS="$(awk '!/^[[:space:]]*(#|$)/' "$SSH_DIR/authorized_keys" | wc -l | tr -d ' ')"
+fi
 {
     if [[ -f "$SSH_DIR/authorized_keys" ]]; then awk 1 "$SSH_DIR/authorized_keys"; fi
     cat "$TMP_DIR/key.pub"
@@ -331,6 +335,10 @@ echo "  Arquivos no servidor:"
 echo "    Chave pública:   $PUB_PATH"
 echo "    Authorized keys: $SSH_DIR/authorized_keys"
 echo ""
+if [[ "$SKEL_KEYS" -gt 0 ]]; then
+    echo "  AVISO: $SKEL_KEYS chave(s) do /etc/skel também autorizada(s) neste usuário."
+    echo ""
+fi
 echo "  ATENÇÃO: a chave privada não fica no servidor."
 echo "  Se não copiar, remova o usuário e crie de novo."
 echo ""

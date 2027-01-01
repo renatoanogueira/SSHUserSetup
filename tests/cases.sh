@@ -148,11 +148,25 @@ reissue() {
 reissue re1
 reissue re2 --no-sudo
 
+echo "# correções da revisão"
+run_fail "passphrase com retorno de carro" --passphrase $'abcde\rabcde' h1
+check "  ...nada criado" clean h1
+mkdir -p /tmp/fake
+# shellcheck disable=SC2016  # expande só quando rodar
+printf '#!/bin/bash\n/usr/sbin/useradd "$@"; exit 10\n' >/tmp/fake/useradd; chmod +x /tmp/fake/useradd
+PATH="/tmp/fake:$PATH" run_fail "useradd cria e sai com 10" h2
+check "  ...desfeito" clean h2
+rm -rf /tmp/fake
+
 echo "# /etc/skel com authorized_keys"
 mkdir -p /etc/skel/.ssh; echo "# chave do admin" >/etc/skel/.ssh/authorized_keys
 check "cria com skel" create skel
 check "  preserva o conteúdo do skel" grep -q "chave do admin" /home/skel/.ssh/authorized_keys
-check "  login SSH" test "$(login skel 'id -un')" = skel
+check "  sem aviso se o skel só tem comentário" bash -c '! grep -q "do /etc/skel" /tmp/out'
+ssh-keygen -q -t ed25519 -N "" -f /tmp/adm; cp /tmp/adm.pub /etc/skel/.ssh/authorized_keys
+check "cria com chave no skel" create skel2
+check "  avisa da chave extra" grep -q "1 chave(s) do /etc/skel" /tmp/out
+check "  login SSH" test "$(login skel2 'id -un')" = skel2
 rm -rf /etc/skel/.ssh
 
 echo "# falhas injetadas (tudo deve ser desfeito)"

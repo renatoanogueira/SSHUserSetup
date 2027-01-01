@@ -20,10 +20,11 @@ The private key is generated in a temporary directory (in memory, `/dev/shm`, wh
 - Linux server (Debian, Ubuntu, or compatible)
 - Must be run as **root** or with `sudo`
 - `useradd` and `ssh-keygen` (`openssh-client`); `sudo` and `visudo` only when the user gets sudo access
+- `setsid` (util-linux) when a passphrase is used
 
 The username must use lowercase letters, digits, `_` or `-` (up to 32 characters, not starting with a digit or `-`). Dots are rejected because sudo ignores such files in `/etc/sudoers.d`.
 
-The script stops without changing anything if the user, the group, the home directory or a sudo rule for that name already exists. If a later step fails, it removes the user, home and sudo rule it had created (parent directories of a custom `--home-dir` are kept). With `--no-sudo`, it also aborts if an existing rule (group, list or alias) would give the new user sudo.
+The script stops without changing anything if the user, the group, the home directory or a sudo rule for that name already exists. If a later step fails, it removes the user, home and sudo rule it had created (parent directories of a custom `--home-dir` are kept). With `--no-sudo`, it also aborts if an existing rule (group, list or alias) would give the new user sudo, including a rule that applies to every user. Keys shipped in `/etc/skel/.ssh/authorized_keys` are kept, and the script reports how many.
 
 ---
 
@@ -93,7 +94,7 @@ sudo ./create-ssh-user.sh --passphrase "a-long-s3cr3t" backup
 
 The passphrase is printed once, on its own line, after the private key. It does not appear in the arguments of `ssh-keygen`.
 
-`--copy` uses the OSC 52 terminal sequence, so it reaches the clipboard of **your** machine through SSH. It works only if the terminal accepts it (iTerm2 needs it enabled in settings, tmux needs `set-clipboard on`, macOS Terminal.app does not support it). There is no confirmation: paste it somewhere to check. Without a terminal, the script warns and keeps the user.
+`--copy` uses the OSC 52 terminal sequence, so it reaches the clipboard of **your** machine through SSH. It works only if the terminal accepts it (iTerm2 needs it enabled in settings, tmux needs `set-clipboard on`, macOS Terminal.app does not support it). There is no confirmation: paste it somewhere to check. Without a terminal, the script warns and keeps the user. Enabling OSC 52 lets any program in that terminal, remote ones included, write to your clipboard, and clipboard managers may keep the passphrase in their history.
 
 In automation, read the two blocks from the output and store them **separately**, in a secret manager. A key and its passphrase saved in the same log protect nothing.
 
@@ -195,10 +196,11 @@ A chave privada é gerada num diretório temporário (em memória, `/dev/shm`, q
 - Servidor Linux (Debian, Ubuntu ou compatível)
 - Deve ser executado como **root** ou com `sudo`
 - `useradd` e `ssh-keygen` (`openssh-client`); `sudo` e `visudo` só quando o usuário for ter sudo
+- `setsid` (util-linux) quando houver passphrase
 
 O username usa letras minúsculas, números, `_` ou `-` (até 32 caracteres, sem começar por número ou `-`). Ponto é recusado porque o sudo ignora arquivos com ponto em `/etc/sudoers.d`.
 
-O script para sem alterar nada se o usuário, o grupo, o home ou uma regra de sudo com esse nome já existirem. Se um passo seguinte falhar, ele remove o usuário, o home e a regra de sudo que tinha criado (os diretórios pais de um `--home-dir` personalizado ficam). Com `--no-sudo`, ele também aborta se uma regra já existente (de grupo, em lista ou por alias) for dar sudo ao novo usuário.
+O script para sem alterar nada se o usuário, o grupo, o home ou uma regra de sudo com esse nome já existirem. Se um passo seguinte falhar, ele remove o usuário, o home e a regra de sudo que tinha criado (os diretórios pais de um `--home-dir` personalizado ficam). Com `--no-sudo`, ele também aborta se uma regra já existente (de grupo, em lista ou por alias) for dar sudo ao novo usuário, inclusive uma regra que valha para todos. Chaves vindas de `/etc/skel/.ssh/authorized_keys` são mantidas, e o script informa quantas.
 
 ---
 
@@ -268,7 +270,7 @@ sudo ./create-ssh-user.sh --passphrase "s3cr3t-longa" backup
 
 A passphrase é mostrada uma única vez, sozinha numa linha, depois da chave privada. Ela não aparece nos argumentos do `ssh-keygen`.
 
-O `--copy` usa a sequência de terminal OSC 52, então chega à área de transferência da **sua** máquina mesmo via SSH. Só funciona se o terminal aceitar (no iTerm2 é preciso habilitar, no tmux usar `set-clipboard on`, o Terminal.app do macOS não suporta). Não há confirmação: cole em algum lugar para conferir. Sem terminal, o script avisa e mantém o usuário.
+O `--copy` usa a sequência de terminal OSC 52, então chega à área de transferência da **sua** máquina mesmo via SSH. Só funciona se o terminal aceitar (no iTerm2 é preciso habilitar, no tmux usar `set-clipboard on`, o Terminal.app do macOS não suporta). Não há confirmação: cole em algum lugar para conferir. Sem terminal, o script avisa e mantém o usuário. Habilitar OSC 52 deixa qualquer programa daquele terminal, inclusive remoto, escrever na sua área de transferência, e gerenciadores de clipboard podem guardar a passphrase no histórico.
 
 Em automação, leia os dois blocos da saída e guarde **separados**, num cofre de segredos. Chave e passphrase gravadas no mesmo log não protegem nada.
 
