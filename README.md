@@ -3,6 +3,8 @@
   <a href="#português">🇧🇷 Português</a>
 </div>
 
+# SSH User Setup
+
 ---
 
 ## English
@@ -17,7 +19,7 @@ The private key is generated in a temporary directory (in memory, `/dev/shm`, wh
 
 #### Prerequisites
 
-- Linux server (Debian, Ubuntu, or compatible)
+- Linux server. Tested on Debian 10, 11, 12 and Ubuntu 18.04, 20.04, 24.04 (OpenSSH 7.6 to 9.6)
 - Must be run as **root** or with `sudo`
 - `useradd` and `ssh-keygen` (`openssh-client`); `sudo` and `visudo` only when the user gets sudo access
 - `setsid` (util-linux) when a passphrase is used
@@ -31,7 +33,7 @@ The script stops without changing anything if the user, the group, the home dire
 #### Installation
 
 ```bash
-curl -O https://raw.githubusercontent.com/renatoanogueira/ssh-user-setup/main/create-ssh-user.sh
+curl -O https://raw.githubusercontent.com/renatoanogueira/SSHUserSetup/main/create-ssh-user.sh
 chmod +x create-ssh-user.sh
 ```
 
@@ -173,11 +175,17 @@ tests/cases.sh       test scenarios (run only inside a container)
 
 #### Tests
 
-Requires Docker. Runs the scenarios in disposable Debian 12 and Ubuntu 24.04 containers:
+Requires Docker. Runs the scenarios in disposable containers, one per tested version (`IMAGES="debian:12-slim" ./tests/run.sh` runs just one):
 
 ```bash
 ./tests/run.sh
 ```
+
+---
+
+#### License
+
+[MIT](LICENSE)
 
 ---
 
@@ -193,7 +201,7 @@ A chave privada é gerada num diretório temporário (em memória, `/dev/shm`, q
 
 #### Pré-requisitos
 
-- Servidor Linux (Debian, Ubuntu ou compatível)
+- Servidor Linux. Testado em Debian 10, 11, 12 e Ubuntu 18.04, 20.04, 24.04 (OpenSSH 7.6 a 9.6)
 - Deve ser executado como **root** ou com `sudo`
 - `useradd` e `ssh-keygen` (`openssh-client`); `sudo` e `visudo` só quando o usuário for ter sudo
 - `setsid` (util-linux) quando houver passphrase
@@ -207,7 +215,7 @@ O script para sem alterar nada se o usuário, o grupo, o home ou uma regra de su
 #### Instalação
 
 ```bash
-curl -O https://raw.githubusercontent.com/renatoanogueira/ssh-user-setup/main/create-ssh-user.sh
+curl -O https://raw.githubusercontent.com/renatoanogueira/SSHUserSetup/main/create-ssh-user.sh
 chmod +x create-ssh-user.sh
 ```
 
@@ -347,8 +355,14 @@ tests/cases.sh       cenários de teste (só rodam dentro de um container)
 
 #### Testes
 
-Precisa de Docker. Roda os cenários em containers Debian 12 e Ubuntu 24.04 descartáveis:
+Precisa de Docker. Roda os cenários em containers descartáveis, um por versão testada (`IMAGES="debian:12-slim" ./tests/run.sh` roda só um):
 
 ```bash
 ./tests/run.sh
 ```
+
+---
+
+#### Licença
+
+[MIT](LICENSE)

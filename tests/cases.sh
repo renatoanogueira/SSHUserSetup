@@ -28,8 +28,18 @@ create() {
 }
 login() { ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -i /tmp/key "$1@127.0.0.1" "$2"; }
 
+# Debian 10 saiu dos repositórios normais.
+if grep -q 'VERSION_CODENAME=buster' /etc/os-release; then
+    sed -i -e 's/deb\.debian\.org/archive.debian.org/g' -e 's/security\.debian\.org/archive.debian.org/g' -e '/buster-updates/d' /etc/apt/sources.list
+fi
+# Debian 11: os pacotes de segurança já saíram do espelho.
+if grep -q 'VERSION_CODENAME=bullseye' /etc/os-release; then
+    sed -i '/security/d' /etc/apt/sources.list
+fi
 apt-get update -qq >/dev/null
-apt-get install -y -qq openssh-client openssh-server >/dev/null 2>&1
+apt-get install -y -qq openssh-client openssh-server >/dev/null 2>&1 ||
+    { echo "FAIL - não consegui instalar o openssh"; exit 1; }
+ssh -V
 
 echo "# sem o binário sudo"
 check "--no-sudo funciona sem sudo instalado" create --no-sudo semsudo
