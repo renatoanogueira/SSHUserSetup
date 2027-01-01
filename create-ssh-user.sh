@@ -92,17 +92,17 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         --home-dir)
-            [[ -z "${2:-}" ]] && die "--home-dir requer um caminho."
+            [[ -z "${2:-}" || "$2" == --* ]] && die "--home-dir requer um caminho."
             HOME_BASE="$2"
             shift 2
             ;;
         --comment)
-            [[ -z "${2:-}" ]] && die "--comment requer um valor."
+            [[ -z "${2:-}" || "$2" == --* ]] && die "--comment requer um valor."
             KEY_COMMENT="$2"
             shift 2
             ;;
         --passphrase)
-            [[ -z "${2:-}" ]] && die "--passphrase requer um valor."
+            [[ -z "${2:-}" || "$2" == --* ]] && die "--passphrase requer um valor."
             KEY_PASSPHRASE="$2"
             shift 2
             ;;
@@ -133,7 +133,7 @@ valid_username "$USERNAME" ||
 
 [[ "$(id -u)" -eq 0 ]] || die "este script precisa rodar como root (ou com sudo)."
 
-REQUIRED=(useradd userdel ssh-keygen install getent mktemp)
+REQUIRED=(useradd userdel ssh-keygen install getent mktemp stat awk)
 $SUDO_ENABLED && REQUIRED+=(sudo visudo)
 for cmd in "${REQUIRED[@]}"; do
     command -v "$cmd" >/dev/null 2>&1 || die "comando '$cmd' não encontrado."
@@ -145,9 +145,12 @@ fi
 USER_HOME="${HOME_BASE:-/home/$USERNAME}"
 [[ "$USER_HOME" == /* ]] || die "--home-dir precisa ser um caminho absoluto."
 [[ "$USER_HOME" == *:* || "$USER_HOME" == *$'\n'* ]] && die "--home-dir tem caractere inválido."
+[[ "$USER_HOME/" == */../* || "$USER_HOME/" == */./* ]] && die "--home-dir não aceita '.' nem '..'."
 while [[ "$USER_HOME" == */ && "$USER_HOME" != "/" ]]; do USER_HOME="${USER_HOME%/}"; done
 
 KEY_COMMENT="${KEY_COMMENT:-$USERNAME}"
+# Uma quebra de linha viraria outra chave no authorized_keys.
+[[ "$KEY_COMMENT" == *[[:cntrl:]]* ]] && die "--comment não aceita caracteres de controle."
 SSH_DIR="$USER_HOME/.ssh"
 PUB_PATH="$SSH_DIR/$USERNAME.pub"
 SUDOERS_FILE="/etc/sudoers.d/$USERNAME"
@@ -204,17 +207,28 @@ umask 022
 USER_CREATED=true
 useradd -m -d "$USER_HOME" -s /bin/bash "$USERNAME" || {
     rc=$?
-    [[ $rc -eq 9 ]] && USER_CREATED=false   # 9: o nome já era de outro
+    # Nestes códigos o useradd não criou nada: não há o que desfazer.
+    case $rc in 1|4|6|9|10) USER_CREATED=false ;; esac
     exit "$rc"
 }
 GROUP="$(id -gn "$USERNAME")"
+
+# Se o home surgiu entre a validação e o useradd, ele não é deste usuário.
+if [[ -L "$USER_HOME" || -L "$SSH_DIR" || "$(stat -c %U "$USER_HOME")" != "$USERNAME" ]]; then
+    die "'$USER_HOME' não foi criado por esta execução; abortando."
+fi
 
 # ---------------------------------------------------------------------------
 # 3. Autorizar a chave pública
 # ---------------------------------------------------------------------------
 echo "[3/5] Autorizar a chave pública..."
 install -d -m 700 -o "$USERNAME" -g "$GROUP" "$SSH_DIR"
-install -m 600 -o "$USERNAME" -g "$GROUP" "$TMP_DIR/key.pub" "$SSH_DIR/authorized_keys"
+# Preserva chaves que o /etc/skel tenha colocado (ex.: a do administrador).
+{
+    if [[ -f "$SSH_DIR/authorized_keys" ]]; then awk 1 "$SSH_DIR/authorized_keys"; fi
+    cat "$TMP_DIR/key.pub"
+} > "$TMP_DIR/authorized_keys"
+install -m 600 -o "$USERNAME" -g "$GROUP" "$TMP_DIR/authorized_keys" "$SSH_DIR/authorized_keys"
 install -m 644 -o "$USERNAME" -g "$GROUP" "$TMP_DIR/key.pub" "$PUB_PATH"
 
 # ---------------------------------------------------------------------------
@@ -228,6 +242,12 @@ if $SUDO_ENABLED; then
     install -m 440 -o root -g root "$TMP_DIR/sudoers" "$SUDOERS_FILE"
 else
     echo "[4/5] Sudo desativado — pulando..."
+    # Regras de grupo, em lista ou por alias também dão sudo: quem sabe é o sudo.
+    if command -v sudo >/dev/null 2>&1; then
+        SUDO_LIST="$(LC_ALL=C sudo -n -l -U "$USERNAME" 2>&1)" || die "não consegui conferir o sudo de '$USERNAME'."
+        [[ "$SUDO_LIST" == *"is not allowed to run sudo"* ]] ||
+            die "já existe regra de sudo que vale para '$USERNAME'. Veja /etc/sudoers e /etc/sudoers.d."
+    fi
 fi
 
 # ---------------------------------------------------------------------------

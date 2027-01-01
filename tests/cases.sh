@@ -78,6 +78,28 @@ run_fail "home relativo" --home-dir rel rel
 groupadd jagrupo
 run_fail "grupo já existente" jagrupo
 
+echo "# regras de sudo que só o sudo enxerga, com --no-sudo"
+sudo_rule() { printf '%b\n' "$1" >/etc/sudoers.d/velho; chmod 440 /etc/sudoers.d/velho; }
+for caso in 'alfa|%alfa ALL=(ALL) NOPASSWD:ALL' 'beta|outro,beta ALL=(ALL) NOPASSWD:ALL' 'gama|User_Alias OPS = gama\nOPS ALL=(ALL) NOPASSWD:ALL'; do
+    u="${caso%%|*}"; sudo_rule "${caso#*|}"
+    run_fail "--no-sudo com regra para $u" --no-sudo "$u"
+    check "  ...limpo" clean "$u"
+    rm /etc/sudoers.d/velho
+done
+
+echo "# entradas recusadas"
+run_fail "comentário com quebra de linha" --comment $'a\nssh-ed25519 AAAA b' c1
+check "  ...não cria nada" clean c1
+run_fail "opção engolida como valor" --passphrase --no-sudo c2
+run_fail "home com .." --home-dir /srv/x/.. c3
+
+echo "# /etc/skel com authorized_keys"
+mkdir -p /etc/skel/.ssh; echo "# chave do admin" >/etc/skel/.ssh/authorized_keys
+check "cria com skel" create skel
+check "  preserva o conteúdo do skel" grep -q "chave do admin" /home/skel/.ssh/authorized_keys
+check "  login SSH" test "$(login skel 'id -un')" = skel
+rm -rf /etc/skel/.ssh
+
 echo "# falhas injetadas (tudo deve ser desfeito)"
 # fake <comando> <corpo>: sobrepõe um comando no PATH
 fake() { mkdir -p /tmp/fake; printf '#!/bin/bash\n%s\n' "$2" >"/tmp/fake/$1"; chmod +x "/tmp/fake/$1"; }
@@ -97,8 +119,17 @@ fake useradd '/usr/sbin/useradd "$@"; kill -TERM $PPID'; inject "TERM durante o 
 fake cat 'case "$1" in */key) exit 1;; esac; exec /bin/cat "$@"'; inject "falha ao mostrar a chave" f7
 }
 
-bash "$S" f8 2>/dev/null | head -n 1 >/dev/null
+bash "$S" f8 2>/tmp/err | grep -q -m1 "3/5"
+check "stdout fechado: entra no rollback" grep -q desfazendo /tmp/err
 check "stdout fechado: desfaz" clean f8
+
+# home que aparece entre a validação e o useradd, com .ssh apontando para o root
+mkdir -p /root/.ssh
+fake useradd 'mkdir -p /tmp/casa; ln -s /root/.ssh /tmp/casa/.ssh; exec /usr/sbin/useradd "$@"'
+PATH="/tmp/fake:$PATH" run_fail "home surgido no meio" --home-dir /tmp/casa f9
+check "  ...usuário desfeito" bash -c '! id f9 && [ ! -e /etc/sudoers.d/f9 ]'
+check "  .../root/.ssh intacto" test "$(stat -c %U /root/.ssh)" = root
+rm -rf /tmp/fake /tmp/casa
 
 echo "# sem USERGROUPS"
 sed -i 's/^USERGROUPS_ENAB.*/USERGROUPS_ENAB no/' /etc/login.defs

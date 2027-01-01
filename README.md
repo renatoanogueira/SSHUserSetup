@@ -23,7 +23,7 @@ The private key is generated in a temporary directory (in memory, `/dev/shm`, wh
 
 The username must use lowercase letters, digits, `_` or `-` (up to 32 characters, not starting with a digit or `-`). Dots are rejected because sudo ignores such files in `/etc/sudoers.d`.
 
-The script stops without changing anything if the user, the group, the home directory or a sudo rule for that name already exists. If a later step fails, it removes what it had created.
+The script stops without changing anything if the user, the group, the home directory or a sudo rule for that name already exists. If a later step fails, it removes the user, home and sudo rule it had created (parent directories of a custom `--home-dir` are kept). With `--no-sudo`, it also aborts if an existing rule (group, list or alias) would give the new user sudo.
 
 ---
 
@@ -173,7 +173,7 @@ A chave privada é gerada num diretório temporário (em memória, `/dev/shm`, q
 
 O username usa letras minúsculas, números, `_` ou `-` (até 32 caracteres, sem começar por número ou `-`). Ponto é recusado porque o sudo ignora arquivos com ponto em `/etc/sudoers.d`.
 
-O script para sem alterar nada se o usuário, o grupo, o home ou uma regra de sudo com esse nome já existirem. Se um passo seguinte falhar, ele remove o que tinha criado.
+O script para sem alterar nada se o usuário, o grupo, o home ou uma regra de sudo com esse nome já existirem. Se um passo seguinte falhar, ele remove o usuário, o home e a regra de sudo que tinha criado (os diretórios pais de um `--home-dir` personalizado ficam). Com `--no-sudo`, ele também aborta se uma regra já existente (de grupo, em lista ou por alias) for dar sudo ao novo usuário.
 
 ---
 
