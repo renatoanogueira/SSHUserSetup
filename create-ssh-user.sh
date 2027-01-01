@@ -15,6 +15,8 @@ SUDO_ENABLED=true
 HOME_BASE=""
 KEY_COMMENT=""
 KEY_PASSPHRASE=""
+GENERATE_PASSPHRASE=false
+COPY_PASSPHRASE=false
 
 TMP_DIR=""
 USER_CREATED=false
@@ -39,12 +41,16 @@ Opções:
   --comment <text>            Comentário da chave SSH (default: <username>)
   --passphrase <passphrase>   Passphrase da chave SSH (default: sem passphrase).
                               Fica visível no "ps" e no histórico do shell.
+  --generate-passphrase       Gera uma passphrase aleatória forte (128 bits) e
+                              mostra uma única vez, depois da chave
+  --copy                      Com --generate-passphrase: envia a passphrase para
+                              a área de transferência do seu terminal (OSC 52)
 
 Exemplos:
   $SCRIPT_NAME n8n
   $SCRIPT_NAME --no-sudo deploy
   $SCRIPT_NAME --home-dir /opt/n8n --comment "n8n@meuservidor" n8n
-  $SCRIPT_NAME --passphrase "s3cr3t-longa" deploy
+  $SCRIPT_NAME --generate-passphrase --copy deploy
 EOF
     exit 0
 }
@@ -106,6 +112,14 @@ while [[ $# -gt 0 ]]; do
             KEY_PASSPHRASE="$2"
             shift 2
             ;;
+        --generate-passphrase)
+            GENERATE_PASSPHRASE=true
+            shift
+            ;;
+        --copy)
+            COPY_PASSPHRASE=true
+            shift
+            ;;
         -*)
             die "opção desconhecida '$1'. Use '$SCRIPT_NAME --help'."
             ;;
@@ -131,10 +145,20 @@ valid_username() {
 valid_username "$USERNAME" ||
     die "username inválido '$USERNAME' (minúsculas, números, '_' e '-'; até 32)."
 
+if $GENERATE_PASSPHRASE && [[ -n "$KEY_PASSPHRASE" ]]; then
+    die "use --passphrase ou --generate-passphrase, não os dois."
+fi
+if $COPY_PASSPHRASE && ! $GENERATE_PASSPHRASE; then
+    die "--copy só vale junto com --generate-passphrase."
+fi
+[[ "$KEY_PASSPHRASE" == *$'\n'* ]] && die "--passphrase não aceita quebra de linha."
+
 [[ "$(id -u)" -eq 0 ]] || die "este script precisa rodar como root (ou com sudo)."
 
 REQUIRED=(useradd userdel ssh-keygen install getent mktemp stat awk)
 $SUDO_ENABLED && REQUIRED+=(sudo visudo)
+$GENERATE_PASSPHRASE && REQUIRED+=(od tr base64)
+[[ -n "$KEY_PASSPHRASE" ]] || $GENERATE_PASSPHRASE && REQUIRED+=(setsid)
 for cmd in "${REQUIRED[@]}"; do
     command -v "$cmd" >/dev/null 2>&1 || die "comando '$cmd' não encontrado."
 done
@@ -182,7 +206,13 @@ echo "============================================"
 echo "  Home:       $USER_HOME"
 echo "  Sudo:       $( $SUDO_ENABLED && echo 'Sim (sem senha)' || echo 'Não' )"
 echo "  Comentário: $KEY_COMMENT"
-echo "  Passphrase: $( [[ -n "$KEY_PASSPHRASE" ]] && echo 'Sim' || echo 'Não' )"
+if $GENERATE_PASSPHRASE; then
+    KEY_PASSPHRASE="$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')"
+    [[ ${#KEY_PASSPHRASE} -eq 32 ]] || die "falha ao gerar a passphrase."
+    echo "  Passphrase: Sim (gerada)"
+else
+    echo "  Passphrase: $( [[ -n "$KEY_PASSPHRASE" ]] && echo 'Sim' || echo 'Não' )"
+fi
 echo "============================================"
 echo ""
 
@@ -196,7 +226,19 @@ if [[ -d /dev/shm && -w /dev/shm ]]; then
 else
     TMP_DIR="$(mktemp -d)"
 fi
-ssh-keygen -q -t ed25519 -C "$KEY_COMMENT" -f "$TMP_DIR/key" -N "$KEY_PASSPHRASE"
+KEYGEN=(ssh-keygen -q -t ed25519 -C "$KEY_COMMENT" -f "$TMP_DIR/key")
+if [[ -z "$KEY_PASSPHRASE" ]]; then
+    "${KEYGEN[@]}" -N ""
+else
+    # Pela entrada padrão, para a passphrase não aparecer no "ps". O setsid
+    # tira o terminal, senão o ssh-keygen perguntaria nele.
+    printf '%s\n%s\n' "$KEY_PASSPHRASE" "$KEY_PASSPHRASE" |
+        SSH_ASKPASS_REQUIRE=never setsid -w "${KEYGEN[@]}" >/dev/null 2>"$TMP_DIR/keygen.err" ||
+        die "ssh-keygen falhou: $(cat "$TMP_DIR/keygen.err")"
+    if ssh-keygen -y -P "" -f "$TMP_DIR/key" >/dev/null 2>&1; then
+        die "a chave saiu sem passphrase; abortando."
+    fi
+fi
 
 # ---------------------------------------------------------------------------
 # 2. Criar usuário
@@ -259,7 +301,24 @@ echo "-------- INICIO DA CHAVE PRIVADA --------"
 cat "$TMP_DIR/key"
 echo "--------- FIM DA CHAVE PRIVADA ----------"
 echo ""
+if $GENERATE_PASSPHRASE; then
+    echo "Passphrase da chave (guarde separada da chave; não será mostrada de novo):"
+    echo ""
+    echo "$KEY_PASSPHRASE"
+    echo ""
+fi
 DONE=true
+
+# Depois do DONE: falhar ao copiar não desfaz nada.
+if $COPY_PASSPHRASE; then
+    B64="$(printf '%s' "$KEY_PASSPHRASE" | base64 | tr -d '\n')"
+    if printf '\033]52;c;%s\a' "$B64" 2>/dev/null >/dev/tty; then
+        echo "Passphrase enviada ao terminal para copiar (se ele aceitar OSC 52)."
+    else
+        echo "Sem terminal: não foi possível copiar; copie a passphrase acima." >&2
+    fi
+    echo ""
+fi
 
 # ---------------------------------------------------------------------------
 # Resumo final

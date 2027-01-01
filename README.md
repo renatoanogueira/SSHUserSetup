@@ -50,6 +50,8 @@ sudo ./create-ssh-user.sh [options] <username>
 | `--home-dir <path>` | `/home/<username>` | Custom home directory (absolute path that does not exist yet) |
 | `--comment <text>` | `<username>` | SSH key comment |
 | `--passphrase <text>` | *(no passphrase)* | SSH key passphrase (visible in `ps` and shell history) |
+| `--generate-passphrase` | — | Generates a random 128-bit passphrase (32 hex characters) and shows it once |
+| `--copy` | — | With `--generate-passphrase`: sends it to your terminal clipboard (OSC 52) |
 | `-h`, `--help` | — | Shows help |
 
 ---
@@ -66,8 +68,11 @@ sudo ./create-ssh-user.sh --no-sudo deploy
 # Custom home directory and key comment
 sudo ./create-ssh-user.sh --home-dir /opt/n8n --comment "n8n@myserver" n8n
 
-# Key protected with passphrase
-sudo ./create-ssh-user.sh --passphrase "a-long-s3cr3t" deploy
+# Key protected with a generated passphrase, copied to your clipboard
+sudo ./create-ssh-user.sh --generate-passphrase --copy deploy
+
+# Key protected with your own passphrase
+sudo ./create-ssh-user.sh --passphrase "a-long-s3cr3t" backup
 ```
 
 ---
@@ -81,6 +86,16 @@ sudo ./create-ssh-user.sh --passphrase "a-long-s3cr3t" deploy
 | 3 | Authorizes the public key in `~/.ssh/authorized_keys` |
 | 4 | Adds to sudoers with no password, validated with `visudo` (unless `--no-sudo`) |
 | 5 | Prints the private key to stdout |
+
+---
+
+#### Generated passphrase and copy
+
+The passphrase is printed once, on its own line, after the private key. It does not appear in the arguments of `ssh-keygen`.
+
+`--copy` uses the OSC 52 terminal sequence, so it reaches the clipboard of **your** machine through SSH. It works only if the terminal accepts it (iTerm2 needs it enabled in settings, tmux needs `set-clipboard on`, macOS Terminal.app does not support it). There is no confirmation: paste it somewhere to check. Without a terminal, the script warns and keeps the user.
+
+In automation, read the two blocks from the output and store them **separately**, in a secret manager. A key and its passphrase saved in the same log protect nothing.
 
 ---
 
@@ -145,6 +160,16 @@ ssh -i ~/.ssh/n8n_key n8n@your-server-ip
 
 ---
 
+#### File structure
+
+```
+create-ssh-user.sh   the script
+tests/run.sh         runs the tests in containers
+tests/cases.sh       test scenarios (run only inside a container)
+```
+
+---
+
 #### Tests
 
 Requires Docker. Runs the scenarios in disposable Debian 12 and Ubuntu 24.04 containers:
@@ -200,6 +225,8 @@ sudo ./create-ssh-user.sh [opções] <username>
 | `--home-dir <path>` | `/home/<username>` | Diretório home personalizado (caminho absoluto que ainda não exista) |
 | `--comment <texto>` | `<username>` | Comentário da chave SSH |
 | `--passphrase <texto>` | *(sem passphrase)* | Passphrase da chave SSH (visível no `ps` e no histórico) |
+| `--generate-passphrase` | — | Gera uma passphrase aleatória de 128 bits (32 caracteres hex) e mostra uma vez |
+| `--copy` | — | Com `--generate-passphrase`: envia para a área de transferência do seu terminal (OSC 52) |
 | `-h`, `--help` | — | Exibe a ajuda |
 
 ---
@@ -216,8 +243,11 @@ sudo ./create-ssh-user.sh --no-sudo deploy
 # Diretório home personalizado e comentário da chave
 sudo ./create-ssh-user.sh --home-dir /opt/n8n --comment "n8n@meuservidor" n8n
 
-# Chave protegida com passphrase
-sudo ./create-ssh-user.sh --passphrase "s3cr3t-longa" deploy
+# Chave protegida com passphrase gerada e copiada
+sudo ./create-ssh-user.sh --generate-passphrase --copy deploy
+
+# Chave protegida com a sua passphrase
+sudo ./create-ssh-user.sh --passphrase "s3cr3t-longa" backup
 ```
 
 ---
@@ -231,6 +261,16 @@ sudo ./create-ssh-user.sh --passphrase "s3cr3t-longa" deploy
 | 3 | Autoriza a chave pública em `~/.ssh/authorized_keys` |
 | 4 | Adiciona ao sudoers sem senha, validado com `visudo` (salvo com `--no-sudo`) |
 | 5 | Exibe a chave privada no stdout |
+
+---
+
+#### Passphrase gerada e cópia
+
+A passphrase é mostrada uma única vez, sozinha numa linha, depois da chave privada. Ela não aparece nos argumentos do `ssh-keygen`.
+
+O `--copy` usa a sequência de terminal OSC 52, então chega à área de transferência da **sua** máquina mesmo via SSH. Só funciona se o terminal aceitar (no iTerm2 é preciso habilitar, no tmux usar `set-clipboard on`, o Terminal.app do macOS não suporta). Não há confirmação: cole em algum lugar para conferir. Sem terminal, o script avisa e mantém o usuário.
+
+Em automação, leia os dois blocos da saída e guarde **separados**, num cofre de segredos. Chave e passphrase gravadas no mesmo log não protegem nada.
 
 ---
 
@@ -289,6 +329,16 @@ b3BlbnNzaC1rZXktdjEAAAA...
 # Guarde a chave privada exibida num arquivo local e depois:
 chmod 600 ~/.ssh/n8n_key
 ssh -i ~/.ssh/n8n_key n8n@ip-do-servidor
+```
+
+---
+
+#### Estrutura de arquivos
+
+```
+create-ssh-user.sh   o script
+tests/run.sh         roda os testes em containers
+tests/cases.sh       cenários de teste (só rodam dentro de um container)
 ```
 
 ---

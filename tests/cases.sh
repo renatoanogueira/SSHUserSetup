@@ -93,6 +93,61 @@ check "  ...não cria nada" clean c1
 run_fail "opção engolida como valor" --passphrase --no-sudo c2
 run_fail "home com .." --home-dir /srv/x/.. c3
 
+echo "# passphrase gerada"
+pass_of() { grep -A2 '^Passphrase da chave' /tmp/out | tail -n 1; }
+check "--generate-passphrase" create --generate-passphrase g1
+P1="$(pass_of)"
+# shellcheck disable=SC2016  # expande só quando rodar
+check "  tem 32 caracteres hex" bash -c '[[ "$1" =~ ^[0-9a-f]{32}$ ]]' _ "$P1"
+check "  abre a chave" ssh-keygen -y -P "$P1" -f /tmp/key
+check "  chave não abre sem ela" bash -c '! ssh-keygen -y -P "" -f /tmp/key'
+cp /tmp/key /tmp/g1; ssh-keygen -p -q -P "$P1" -N "" -f /tmp/g1 >/dev/null
+check "  login SSH com a chave" ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -i /tmp/g1 g1@127.0.0.1 true
+check "segunda geração" create --generate-passphrase --no-sudo g2
+check "  valor diferente" test "$(pass_of)" != "$P1"
+
+mkdir -p /tmp/fake
+printf '#!/bin/bash\necho "$@" >>/tmp/argv\nexec /usr/bin/ssh-keygen "$@"\n' >/tmp/fake/ssh-keygen; chmod +x /tmp/fake/ssh-keygen
+: >/tmp/argv
+PATH="/tmp/fake:$PATH" DISPLAY=:0 SSH_ASKPASS=/bin/false check "com DISPLAY e SSH_ASKPASS definidos" create --passphrase "segredo-no-stdin-123" g3
+check "  passphrase fora dos argumentos do ssh-keygen" bash -c '! grep -q segredo-no-stdin-123 <(head -n 1 /tmp/argv)'
+check "  e abre a chave" ssh-keygen -y -P "segredo-no-stdin-123" -f /tmp/key
+# shellcheck disable=SC2016  # expande só quando rodar
+printf '#!/bin/bash\n[[ $1 == -y ]] && exec /usr/bin/ssh-keygen "$@"\nexec /usr/bin/ssh-keygen -q -t ed25519 -N "" -f "${!#}" >/dev/null\n' >/tmp/fake/ssh-keygen
+PATH="/tmp/fake:$PATH" run_fail "chave sem cifra é rejeitada" --generate-passphrase g4
+check "  ...nada criado" clean g4
+rm -rf /tmp/fake
+
+echo "# --copy"
+script -qec "bash $S --generate-passphrase --copy g5" /tmp/tty.log </dev/null >/dev/null 2>&1
+P5="$(tr -d '\r' </tmp/tty.log | grep -A2 '^Passphrase da chave' | tail -n 1)"
+check "com terminal: envia a sequência OSC 52" grep -qF "]52;c;$(printf '%s' "$P5" | base64 | tr -d '\n')" /tmp/tty.log
+check "sem terminal: avisa e não desfaz" bash -c "setsid -w bash $S --generate-passphrase --copy g6 >/tmp/out 2>&1 </dev/null && id g6 && grep -q 'Sem terminal' /tmp/out"
+run_fail "--copy sozinho" --copy g7
+run_fail "as duas opções de passphrase" --passphrase abcdefgh --generate-passphrase g7
+check "  ...nada criado" clean g7
+
+echo "# remover e emitir de novo"
+# Executa exatamente os comandos de remoção que o script imprime.
+remove_as_printed() {
+    sed -n '/remover o usuário por completo/,/Para testar/p' /tmp/out | grep -E '^ +sudo ' >/tmp/rm.sh
+    [[ -s /tmp/rm.sh ]] && bash /tmp/rm.sh
+}
+reissue() {
+    local u="$1"; shift
+    check "$u: primeira emissão" create "$@" "$u"
+    cp /tmp/key /tmp/old
+    check "$u: chave entra" login "$u" true
+    check "$u: remoção pelos comandos impressos" remove_as_printed
+    check "$u: nada sobrou" clean "$u"
+    check "$u: segunda emissão" create "$@" "$u"
+    check "$u: chave nova entra" login "$u" true
+    cp /tmp/old /tmp/key
+    check "$u: chave antiga é recusada" bash -c "! ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -i /tmp/key $u@127.0.0.1 true"
+}
+reissue re1
+reissue re2 --no-sudo
+
 echo "# /etc/skel com authorized_keys"
 mkdir -p /etc/skel/.ssh; echo "# chave do admin" >/etc/skel/.ssh/authorized_keys
 check "cria com skel" create skel
