@@ -245,6 +245,8 @@ fi
 # ---------------------------------------------------------------------------
 echo "[2/5] Criar usuário '$USERNAME'..."
 umask 022
+# O useradd antigo (Ubuntu 18.04, Debian 10) não cria os diretórios pais.
+mkdir -p -- "$(dirname -- "$USER_HOME")"
 # A flag vem antes: um sinal durante o useradd também precisa desfazer.
 USER_CREATED=true
 useradd -m -d "$USER_HOME" -s /bin/bash "$USERNAME" || {
@@ -268,7 +270,7 @@ install -d -m 700 -o "$USERNAME" -g "$GROUP" "$SSH_DIR"
 # Preserva chaves que o /etc/skel tenha colocado (ex.: a do administrador).
 SKEL_KEYS=0
 if [[ -f "$SSH_DIR/authorized_keys" ]]; then
-    SKEL_KEYS="$(awk '!/^[[:space:]]*(#|$)/' "$SSH_DIR/authorized_keys" | wc -l | tr -d ' ')"
+    SKEL_KEYS="$(awk '!/^[ \t]*(#|$)/' "$SSH_DIR/authorized_keys" | wc -l | tr -d ' ')"
 fi
 {
     if [[ -f "$SSH_DIR/authorized_keys" ]]; then awk 1 "$SSH_DIR/authorized_keys"; fi
